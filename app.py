@@ -16,6 +16,19 @@ def index_exists(video_id):
         return False
 
 
+def format_time(seconds):                                   # NEW
+    minutes, secs = divmod(int(seconds), 60)
+    return f"{minutes}:{secs:02d}"
+
+
+def show_sources(sources, video_id):                        # NEW
+    with st.expander("Sources"):
+        for s in sources:
+            link = f"https://www.youtube.com/watch?v={video_id}&t={int(s['start'])}s"
+            preview = s["text"][:200].strip()
+            st.markdown(f"[{format_time(s['start'])}]({link}) — {preview}...")
+
+
 url = st.text_input("Paste a YouTube link")
 
 if st.button("Process video"):
@@ -38,10 +51,13 @@ if st.button("Process video"):
 
 if "video_id" in st.session_state:
     st.success("Ready. Ask anything about the video.")
+    video_id = st.session_state["video_id"]
 
     for m in st.session_state["messages"]:
         with st.chat_message(m["role"]):
             st.write(m["content"])
+            if m.get("sources"):                            # NEW
+                show_sources(m["sources"], video_id)
 
     question = st.chat_input("Ask something about the video")
     if question:
@@ -50,11 +66,18 @@ if "video_id" in st.session_state:
             st.write(question)
 
         with st.chat_message("assistant"):
+            sources = []                                    # CHANGED
             with st.spinner("Thinking..."):
                 try:
-                    answer, _ = answer_question(st.session_state["video_id"], question)
+                    answer, chunks = answer_question(video_id, question)
+                    if "couldn't find" not in answer.lower():       # NEW
+                        sources = sorted(chunks, key=lambda c: c["start"])
                 except Exception as e:
                     answer = f"Something went wrong: {e}"
             st.write(answer)
+            if sources:                                     # NEW
+                show_sources(sources, video_id)
 
-        st.session_state["messages"].append({"role": "assistant", "content": answer})
+        st.session_state["messages"].append(
+            {"role": "assistant", "content": answer, "sources": sources}   # CHANGED
+        )
